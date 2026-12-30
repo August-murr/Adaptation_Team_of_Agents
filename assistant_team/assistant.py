@@ -20,7 +20,7 @@ from assistant_team.ledger import Ledger
 
 ROOT=Path(os.environ.get('ADAPTION_TEAM_TARGET',os.getcwd())).resolve()
 MODEL='deepseek-v4.1-flash-1017'
-MAX_OUTPUT=2048
+MAX_OUTPUT=8192
 MAX_CONTEXT_BYTES=180_000
 MAX_CALLS=12
 INSTRUCTIONS=('You are a development assistant. Work only on the supplied task. '
