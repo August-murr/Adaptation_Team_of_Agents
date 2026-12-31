@@ -1,0 +1,22 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from assistant_team.ledger import Ledger
+from assistant_team.recovery import inspect_worker
+
+
+class RecoveryTests(unittest.TestCase):
+    def test_session_is_found_after_error_and_hold_blocks_recovery(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);(root/'run.json').write_text('{"status":"hold_unconfirmed"}')
+            (root/'stdout.jsonl').write_text(json.dumps({'type':'error'})+'\n'+json.dumps({'type':'step_start','sessionID':'ses_ABC123'})+'\n')
+            (root/'work').mkdir();(root/'original').mkdir()
+            ledger=Ledger(root/'ledger.json');ledger.create(total_usd=1,e2b_limit_usd=0,modal_limit_usd=0,credit_usd_assumption=1)
+            ledger.reserve('opencode-abc','adaption',.1);ledger.unmeasured('opencode-abc')
+            result=inspect_worker(root)
+            self.assertEqual(result['session_id'],'ses_ABC123');self.assertFalse(result['ready_for_manual_review'])
+            self.assertIn('provider requests need reconciliation',result['recovery_blockers'])
+
+
+if __name__=='__main__':unittest.main()

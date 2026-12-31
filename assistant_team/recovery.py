@@ -1,0 +1,46 @@
+"""Inspect a stopped OpenCode worker without retrying or changing its files."""
+import fcntl
+import argparse
+import json
+import re
+from pathlib import Path
+from assistant_team.ledger import Ledger
+
+
+def inspect_worker(worker_dir):
+    root=Path(worker_dir);state=json.loads((root/'run.json').read_text());ledger=Ledger(root/'ledger.json')
+    lock_path=ledger.path.with_suffix(ledger.path.suffix+'.gateway.lock');active=False
+    with lock_path.open('a') as owner:
+        try:fcntl.flock(owner,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        except BlockingIOError:active=True
+        else:fcntl.flock(owner,fcntl.LOCK_UN)
+    session=state.get('session_id');event_errors=[]
+    path=root/'stdout.jsonl'
+    if path.exists():
+        with path.open(encoding='utf-8') as stream:
+            for line in stream:
+                try:event=json.loads(line)
+                except ValueError:continue
+                if not isinstance(event,dict):continue
+                candidate=event.get('sessionID')
+                if isinstance(candidate,str) and re.fullmatch(r'ses_[A-Za-z0-9]+',candidate):session=candidate
+                if event.get('type')=='error':event_errors.append('OpenCode error event recorded')
+    view=ledger.view();reasons=[]
+    if active:reasons.append('gateway is still active')
+    if view['unmeasured_operations'] or view['reserved_or_unmeasured']['adaption']>0:reasons.append('provider requests need reconciliation')
+    if not session:reasons.append('session identifier unavailable')
+    if not (root/'original').is_dir():reasons.append('original snapshot unavailable')
+    if not (root/'work').is_dir():reasons.append('worker workspace unavailable')
+    return {'worker_status':state.get('status'),'gateway_active':active,'session_id':session,
+            'unmeasured_operations':view['unmeasured_operations'],'recovery_blockers':reasons,
+            'ready_for_manual_review':not reasons,'event_errors':event_errors}
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--worker-dir',type=Path,required=True)
+    args=parser.parse_args()
+    print(json.dumps(inspect_worker(args.worker_dir),indent=2))
+
+
+if __name__=='__main__':main()

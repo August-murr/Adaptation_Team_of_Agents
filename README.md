@@ -67,6 +67,11 @@ can be conservatively accounted at its full original reservation with
 That records an estimate, not the actual provider charge, and does not retry
 the request or determine whether the provider completed it. Review the worker's
 workspace and session before deciding what work to resume.
+Use `python -m assistant_team.recovery --worker-dir PATH` for a read-only
+inspection of the session, outstanding requests, and available snapshots.
+This is an advisory snapshot, not an exclusive lock or an automatic resume.
+Accounting refuses to run while the gateway owns the ledger; the operator must
+also verify that the worker itself has stopped.
 If a worker disconnects while a provider response is streaming, the gateway
 tries to finish reading the response and capture its usage before exiting.
 This is best effort: a provider-side reset or a killed gateway can still leave

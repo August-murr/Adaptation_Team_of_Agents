@@ -62,7 +62,7 @@ def run(task,paths,run_dir,*,tools_root,credit_cap=.1,model=MODEL,timeout=180,re
                 except ValueError:continue
                 session=event.get('sessionID')
                 if isinstance(session,str) and session.startswith('ses_') and len(session)<100:state['session_id']=session
-                if event.get('type')=='error':state['status']='worker_failed';break
+                if event.get('type')=='error':state['status']='worker_failed'
     changes=[]
     for path,original in files.items():
         candidate=work/path

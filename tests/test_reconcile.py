@@ -1,4 +1,5 @@
 import json
+import fcntl
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,6 +8,15 @@ from assistant_team.reconcile import account_reservation
 
 
 class ReconcileTests(unittest.TestCase):
+    def test_active_gateway_prevents_accounting(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);ledger=Ledger(root/'ledger.json')
+            ledger.create(total_usd=1,e2b_limit_usd=0,modal_limit_usd=0,credit_usd_assumption=1)
+            ledger.reserve('opencode-abc','adaption',.2);ledger.unmeasured('opencode-abc')
+            with (root/'ledger.json.gateway.lock').open('a') as lock:
+                fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                with self.assertRaises(RuntimeError):account_reservation(root,'opencode-abc',owner_stopped=True)
+            self.assertEqual(ledger.operation('opencode-abc')['status'],'unmeasured')
     def test_reservation_can_be_accounted_when_receipt_was_never_written(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);ledger=Ledger(root/'ledger.json')
