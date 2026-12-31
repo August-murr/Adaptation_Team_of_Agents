@@ -42,10 +42,19 @@ dependencies may make a sandbox test inconclusive. Never include secrets or
 private benchmark cases in supplied snapshots.
 Cloud session persistence and watchdog cancellation are not guaranteed.
 
-`assistant_team.opencode_gateway` is a prototype localhost gateway for OpenCode
+OpenCode can be selected per team task with `"harness": "opencode"` and
+`--opencode-tools-root /path/to/node_modules`. The Linux worker copies only
+explicitly authorized source files into an isolated bubblewrap workspace; it
+returns a draft diff and never applies it to the target repository. The first
+end-to-end check used a synthetic project. Test execution for OpenCode workers
+is not yet integrated; the optional E2B test tool above applies to the custom
+worker only. OpenCode workers currently cap each provider response at 8,192
+tokens.
+
+`assistant_team.opencode_gateway` is a localhost gateway for OpenCode
 Chat Completions. It reserves estimated Adaption credits before each request,
 uses a separate local token so a sandboxed worker need not receive the real
 provider key, and holds the ledger on an uncertain response or missing usage.
-It does not retry requests. It has unit tests but has not been integrated into
-the team runner or tested end to end with OpenCode; it is not ready for an
-unattended run. It does not itself isolate the worker's filesystem or shell.
+It does not retry upstream requests. The gateway and worker have unit tests
+and a synthetic end-to-end check; they are not yet ready for unattended runs.
+The gateway itself does not isolate the worker's filesystem or shell.

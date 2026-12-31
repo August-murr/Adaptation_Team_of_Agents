@@ -30,7 +30,7 @@ class RequestGate:
             self.next_time=time.monotonic()+self.interval
 
 
-def run_team(tasks,root,*,total_credit_cap=.12,per_worker_cap=.03,total_sandbox_usd=0,workers=4,request_interval=8.0,client_factory=None,runner=run):
+def run_team(tasks,root,*,total_credit_cap=.12,per_worker_cap=.03,total_sandbox_usd=0,workers=4,request_interval=8.0,client_factory=None,runner=run,opencode_tools_root=None):
     if not isinstance(tasks,list) or not 1<=len(tasks)<=12:raise ValueError('Expected 1 to 12 tasks')
     if type(workers) is not int or not 1<=workers<=4:raise ValueError('Expected 1 to 4 workers')
     if type(request_interval) not in (int,float) or not math.isfinite(request_interval) or not 1<=request_interval<=60:
@@ -41,10 +41,12 @@ def run_team(tasks,root,*,total_credit_cap=.12,per_worker_cap=.03,total_sandbox_
     if type(total_sandbox_usd) not in (int,float) or not math.isfinite(total_sandbox_usd) or total_sandbox_usd<0:raise ValueError('Invalid sandbox team cap')
     allocated_sandbox=0
     for task in tasks:
-        if not isinstance(task,dict) or set(task)-{'task','files','model','max_output_tokens','sandbox_budget_usd'} or not isinstance(task.get('task'),str) or not 1<=len(task['task'])<=6000:
+        if not isinstance(task,dict) or set(task)-{'task','files','model','max_output_tokens','sandbox_budget_usd','harness'} or not isinstance(task.get('task'),str) or not 1<=len(task['task'])<=6000:
             raise ValueError('Invalid task specification')
         authorized_files(task.get('files',[]))
         if task.get('model',MODEL) not in INFERENCE_RATES:raise ValueError('Unpriced model')
+        if task.get('harness','custom') not in ('custom','opencode'):raise ValueError('Unknown harness')
+        if task.get('harness')=='opencode' and (not opencode_tools_root or task.get('sandbox_budget_usd') or 'max_output_tokens' in task):raise ValueError('OpenCode needs its installation path and does not yet support these task options')
         if 'max_output_tokens' in task and (type(task['max_output_tokens']) is not int or not 256<=task['max_output_tokens']<=32768):raise ValueError('Invalid output token limit')
         amount=task.get('sandbox_budget_usd',0)
         if type(amount) not in (int,float) or not math.isfinite(amount) or amount<0:raise ValueError('Invalid worker sandbox cap')
@@ -60,6 +62,9 @@ def run_team(tasks,root,*,total_credit_cap=.12,per_worker_cap=.03,total_sandbox_
     gate=RequestGate(request_interval)
     def one(index):
         task=tasks[index];directory=root/f'worker-{index+1:02d}'
+        if task.get('harness')=='opencode':
+            from assistant_team.opencode_worker import run as run_opencode
+            return run_opencode(task['task'],task['files'],directory,tools_root=opencode_tools_root,credit_cap=per_worker_cap,model=task.get('model',MODEL),request_gate=gate)
         options={'credit_cap':per_worker_cap,'model':task.get('model',MODEL),'request_gate':gate}
         if 'max_output_tokens' in task:options['max_output_tokens']=task['max_output_tokens']
         if task.get('sandbox_budget_usd'):options['sandbox_budget_usd']=task['sandbox_budget_usd']
@@ -96,8 +101,9 @@ def main():
     p.add_argument('--workers',type=int,default=4)
     p.add_argument('--total-sandbox-usd',type=float,default=0)
     p.add_argument('--request-interval',type=float,default=8.0)
+    p.add_argument('--opencode-tools-root',type=Path)
     args=p.parse_args();result=run_team(json.loads(args.tasks.read_text()),args.run_dir,
-         total_credit_cap=args.total_credit_cap,per_worker_cap=args.per_worker_cap,total_sandbox_usd=args.total_sandbox_usd,workers=args.workers,request_interval=args.request_interval)
+         total_credit_cap=args.total_credit_cap,per_worker_cap=args.per_worker_cap,total_sandbox_usd=args.total_sandbox_usd,workers=args.workers,request_interval=args.request_interval,opencode_tools_root=args.opencode_tools_root)
     print(json.dumps({'status':result['status'],'estimated_spent_credits':result['estimated_spent_credits'],
                       'reserved_or_unmeasured_credits':result['reserved_or_unmeasured_credits'],
                       'estimated_sandbox_usd':result['estimated_sandbox_usd'],

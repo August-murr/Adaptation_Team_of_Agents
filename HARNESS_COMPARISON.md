@@ -26,8 +26,12 @@ counts are not a fair quality or cost comparison. Model output can still be
 incorrect. A more meaningful comparison needs identical coding tasks, isolated
 workspaces, controlled tools, independent tests, and consistent cost receipts.
 
-The custom Adaption team is still the implemented coordinator. These checks do
-not switch the project to another harness. The test calls were outside the AAR
+The team dispatcher now has an experimental OpenCode worker, with a localhost
+gateway that reserves estimated credits and holds on uncertain usage. A
+synthetic edit completed through the dispatcher. A subsequent real-project
+draft encountered an upstream HTTP error and was stopped with a reservation
+held; the draft was not applied. The worker does not yet execute tests, and
+this is not a validated unattended workflow. The test calls were outside the AAR
 pilot ledger; successful calls reported usage, but the initial Pi connection
 errors did not provide provider usage receipts and remain unverified. One proxy
 attempt also had an unconfirmed connection outcome. Preserve those as unknown

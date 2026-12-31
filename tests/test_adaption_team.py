@@ -25,5 +25,18 @@ class TeamTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'exceed'):
                 run_team([{},{}],Path(d)/'team',total_credit_cap=.03,per_worker_cap=.02)
 
+    def test_opencode_worker_receives_its_share_of_budget(self):
+        task={'task':'review','files':['src/a.py'],'harness':'opencode'}
+        result={'status':'completed','artifacts':['draft.diff'],'ledger':{'spent':{'adaption':.001},'reserved_or_unmeasured':{'adaption':0}}}
+        with tempfile.TemporaryDirectory() as d, patch('assistant_team.team.authorized_files'), \
+             patch('assistant_team.opencode_worker.run',return_value=result) as worker:
+            state=run_team([task],Path(d)/'team',total_credit_cap=.04,per_worker_cap=.04,opencode_tools_root='/tools')
+        self.assertEqual(state['status'],'finished');self.assertEqual(worker.call_args.kwargs['credit_cap'],.04)
+
+    def test_opencode_requires_installation_path(self):
+        with tempfile.TemporaryDirectory() as d, patch('assistant_team.team.authorized_files'):
+            with self.assertRaisesRegex(ValueError,'installation path'):
+                run_team([{'task':'review','files':['src/a.py'],'harness':'opencode'}],Path(d)/'team')
+
 
 if __name__=='__main__':unittest.main()

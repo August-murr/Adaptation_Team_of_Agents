@@ -22,7 +22,7 @@ MAX_BODY=200_000
 MAX_OUTPUT=8192
 
 
-def make_server(ledger, receipt_dir, api_key, *, token=None, max_requests=12):
+def make_server(ledger, receipt_dir, api_key, *, token=None, max_requests=12, request_gate=None):
     if not api_key or not 1<=max_requests<=100:raise ValueError('Invalid gateway configuration')
     token=token or secrets.token_urlsafe(32);root=Path(receipt_dir);root.mkdir(parents=True,exist_ok=True,mode=0o700)
     lock=threading.Lock();counter={'n':0,'hold':False}
@@ -42,7 +42,8 @@ def make_server(ledger, receipt_dir, api_key, *, token=None, max_requests=12):
                 if 'max_completion_tokens' not in data and 'max_tokens' not in data:data['max_completion_tokens']=output
                 body=json.dumps(data,separators=(',',':')).encode();size=len(body)
                 if size>MAX_BODY:raise ValueError('Invalid request size')
-            except (ValueError,KeyError,TypeError):self.send_error(400);return
+            except (ValueError,KeyError,TypeError) as exc:self.send_error(400,str(exc)[:120]);return
+            if request_gate is not None:request_gate()
             with lock:
                 if counter['hold'] or counter['n']>=max_requests:self.send_error(429);return
                 op='opencode-'+uuid.uuid4().hex;rate=INFERENCE_RATES[model]
@@ -79,6 +80,7 @@ def make_server(ledger, receipt_dir, api_key, *, token=None, max_requests=12):
                 state.update(status='completed',usage=normalized,cost=cost)
             except Exception as exc:
                 ledger.unmeasured(op);state.update(status='unconfirmed',error_type=type(exc).__name__)
+                if isinstance(exc,urllib.error.HTTPError):state['http_status']=exc.code
                 with lock:counter['hold']=True
                 if not sent:
                     try:self.send_error(502)
