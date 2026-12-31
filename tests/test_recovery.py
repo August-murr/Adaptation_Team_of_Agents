@@ -8,6 +8,15 @@ from assistant_team.recovery import inspect_worker
 
 
 class RecoveryTests(unittest.TestCase):
+    def test_conflicting_transcript_sessions_block_recovery(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);(root/'run.json').write_text('{"status":"timed_out"}')
+            (root/'stdout.jsonl').write_text('\n'.join(json.dumps({'type':'step_start','sessionID':s}) for s in ('ses_FIRST','ses_SECOND'))+'\n')
+            (root/'work').mkdir();(root/'original').mkdir()
+            ledger=Ledger(root/'ledger.json');ledger.create(total_usd=1,e2b_limit_usd=0,modal_limit_usd=0,credit_usd_assumption=1)
+            result=inspect_worker(root)
+            self.assertIsNone(result['session_id']);self.assertFalse(result['ready_for_manual_review'])
+            self.assertIn('multiple session identifiers observed',result['recovery_blockers'])
     def test_missing_session_event_can_use_unambiguous_root_session(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);(root/'run.json').write_text('{"status":"timed_out"}');(root/'original').mkdir()

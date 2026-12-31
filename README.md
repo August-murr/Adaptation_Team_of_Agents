@@ -88,6 +88,8 @@ requests, active owners, missing snapshots or an unverifiable session. The
 `--reviewed` flag is an operator assertion, not an automated audit. Session
 continuation is not guaranteed to undo or deduplicate any prior provider or tool
 effects, and different team processes still lack a shared rate limiter.
+The original `team.json` is a batch snapshot and is not refreshed by a later
+manual resume; inspect the worker's own `run.json` and ledger for current state.
 The optional local integration test uses real OpenCode with a simulated provider:
 
 ```sh

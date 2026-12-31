@@ -22,6 +22,9 @@ def inspect_worker(worker_dir,*,_worker_owned=False):
         except BlockingIOError:active=True
         else:fcntl.flock(owner,fcntl.LOCK_UN)
     session=state.get('session_id');event_errors=[]
+    observed_sessions=set()
+    if isinstance(session,str) and re.fullmatch(r'ses_[A-Za-z0-9]+',session):observed_sessions.add(session)
+    else:session=None
     paths=sorted(root.glob('stdout*.jsonl'),key=lambda p:p.stat().st_mtime_ns)
     for path in paths:
         with path.open(encoding='utf-8') as stream:
@@ -30,9 +33,12 @@ def inspect_worker(worker_dir,*,_worker_owned=False):
                 except ValueError:continue
                 if not isinstance(event,dict):continue
                 candidate=event.get('sessionID')
-                if isinstance(candidate,str) and re.fullmatch(r'ses_[A-Za-z0-9]+',candidate):session=candidate
+                if isinstance(candidate,str) and re.fullmatch(r'ses_[A-Za-z0-9]+',candidate):observed_sessions.add(candidate)
                 if event.get('type')=='error':event_errors.append('OpenCode error event recorded')
+    ambiguous=len(observed_sessions)>1
+    session=next(iter(observed_sessions)) if len(observed_sessions)==1 else None
     view=ledger.view();reasons=[]
+    if ambiguous:reasons.append('multiple session identifiers observed')
     if worker_active:reasons.append('worker workspace is still owned')
     if active:reasons.append('gateway is still active')
     if view['unmeasured_operations'] or view['reserved_or_unmeasured']['adaption']>0:reasons.append('provider requests need reconciliation')
@@ -41,7 +47,7 @@ def inspect_worker(worker_dir,*,_worker_owned=False):
     if not active and not worker_active and database.is_file():
         try:
             with sqlite3.connect(database.resolve().as_uri()+'?mode=ro',uri=True,timeout=1) as db:
-                if not session:
+                if not session and not ambiguous:
                     # On early crashes OpenCode may not have emitted an event.
                     # Infer only one root session in the worker's own directory;
                     # ambiguity requires an operator to investigate instead.
