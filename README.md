@@ -58,3 +58,17 @@ provider key, and holds the ledger on an uncertain response or missing usage.
 It does not retry upstream requests. The gateway and worker have unit tests
 and a synthetic end-to-end check; they are not yet ready for unattended runs.
 The gateway itself does not isolate the worker's filesystem or shell.
+
+Only one gateway may own a worker ledger. After an interruption, unfinished
+gateway reservations are marked unmeasured and block new calls. Once the
+operator has verified the worker and gateway are stopped, an uncertain request
+can be conservatively accounted at its full original reservation with
+`python -m assistant_team.reconcile --worker-dir PATH --operation ID --owner-stopped`.
+That records an estimate, not the actual provider charge, and does not retry
+the request or determine whether the provider completed it. Review the worker's
+workspace and session before deciding what work to resume.
+If a worker disconnects while a provider response is streaming, the gateway
+tries to finish reading the response and capture its usage before exiting.
+This is best effort: a provider-side reset or a killed gateway can still leave
+the charge unknown. Request and stream timeouts are bounded; long tasks are
+not yet guaranteed to resume automatically after a Cloud interruption.

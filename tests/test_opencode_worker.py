@@ -21,4 +21,5 @@ class OpenCodeWorkerTests(unittest.TestCase):
                  patch('assistant_team.opencode_worker.subprocess.run',side_effect=execute):
                 result=run('change',['original.py'],root/'run',tools_root=tools)
             self.assertEqual(result['status'],'completed');self.assertEqual(original.read_text(),'x=1\n')
+            self.assertEqual((root/'run'/'original'/'original.py').read_text(),'x=1\n')
             diff=(root/'run'/'draft.diff').read_text();self.assertIn('+x=2',diff);self.assertIn('+y=3',diff)

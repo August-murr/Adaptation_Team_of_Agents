@@ -80,6 +80,21 @@ class Ledger:
             state=self._read()
             return dict(state['operations'][operation_id])
 
+    def mark_interrupted(self, prefix):
+        """Hold unfinished operations after the owning process has stopped.
+
+        Call only during exclusive recovery, never while that owner may still
+        be processing requests. A reserved operation may have been dispatched.
+        """
+        if not isinstance(prefix,str) or not prefix:raise ValueError('Prefix required')
+        with self._locked():
+            state=self._read();marked=[]
+            for name,op in state['operations'].items():
+                if name.startswith(prefix) and op['status']=='reserved':
+                    op['status']='unmeasured';marked.append(name)
+            if marked:atomic_json(self.path,state)
+            return marked
+
     def observe_balance(self,value):
         value=amount(value,'balance')
         with self._locked():

@@ -26,9 +26,10 @@ def run(task,paths,run_dir,*,tools_root,credit_cap=.1,model=MODEL,timeout=180,re
     if not (tools_root/'.bin/opencode').is_file():raise ValueError('OpenCode installation not found')
     key=os.environ.get('ADAPTION_API_KEY')
     if not key:raise ValueError('Adaption key unavailable')
-    root.mkdir(parents=True,mode=0o700);work=root/'work';config=root/'config';work.mkdir();config.mkdir()
+    root.mkdir(parents=True,mode=0o700);work=root/'work';config=root/'config';original_root=root/'original';work.mkdir();config.mkdir();original_root.mkdir()
     for path,lines in files.items():
         target=work/path;target.parent.mkdir(parents=True,exist_ok=True);target.write_text('\n'.join(lines)+'\n')
+        original=original_root/path;original.parent.mkdir(parents=True,exist_ok=True);original.write_text('\n'.join(lines)+'\n')
     ledger=Ledger(root/'ledger.json');ledger.create(total_usd=credit_cap,e2b_limit_usd=0,modal_limit_usd=0,credit_usd_assumption=1)
     server,token=make_server(ledger,root/'receipts',key,request_gate=request_gate);thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start()
     port=server.server_port
@@ -59,6 +60,8 @@ def run(task,paths,run_dir,*,tools_root,credit_cap=.1,model=MODEL,timeout=180,re
             for line in stream:
                 try:event=json.loads(line)
                 except ValueError:continue
+                session=event.get('sessionID')
+                if isinstance(session,str) and session.startswith('ses_') and len(session)<100:state['session_id']=session
                 if event.get('type')=='error':state['status']='worker_failed';break
     changes=[]
     for path,original in files.items():
