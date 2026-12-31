@@ -99,4 +99,7 @@ If a worker disconnects while a provider response is streaming, the gateway
 tries to finish reading the response and capture its usage before exiting.
 This is best effort: a provider-side reset or a killed gateway can still leave
 the charge unknown. Request and stream timeouts are bounded; long tasks are
-not yet guaranteed to resume automatically after a Cloud interruption.
+not yet guaranteed to resume automatically after a Cloud interruption. A
+worker's timeout limits the OpenCode process, not the total wall time: the
+gateway may continue draining a provider stream for up to its 300-second
+deadline, plus time blocked in a socket read (up to its 90-second timeout).
