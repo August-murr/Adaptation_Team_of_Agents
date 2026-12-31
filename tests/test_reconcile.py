@@ -5,9 +5,20 @@ import unittest
 from pathlib import Path
 from assistant_team.ledger import Ledger
 from assistant_team.reconcile import account_reservation
+from assistant_team.worker_lock import worker_lock
 
 
 class ReconcileTests(unittest.TestCase):
+    def test_stale_reserved_request_is_accounted_but_live_worker_is_blocked(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);ledger=Ledger(root/'ledger.json')
+            ledger.create(total_usd=1,e2b_limit_usd=0,modal_limit_usd=0,credit_usd_assumption=1)
+            ledger.reserve('opencode-abc','adaption',.2)
+            with worker_lock(root):
+                with self.assertRaises(RuntimeError):account_reservation(root,'opencode-abc',owner_stopped=True)
+            self.assertEqual(ledger.operation('opencode-abc')['status'],'reserved')
+            result=account_reservation(root,'opencode-abc',owner_stopped=True)
+            self.assertEqual(result['spent']['adaption'],.2)
     def test_active_gateway_prevents_accounting(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);ledger=Ledger(root/'ledger.json')

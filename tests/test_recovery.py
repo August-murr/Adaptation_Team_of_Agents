@@ -8,6 +8,17 @@ from assistant_team.recovery import inspect_worker
 
 
 class RecoveryTests(unittest.TestCase):
+    def test_missing_session_event_can_use_unambiguous_root_session(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);(root/'run.json').write_text('{"status":"timed_out"}');(root/'original').mkdir()
+            db_path=root/'work/.local/share/opencode/opencode.db';db_path.parent.mkdir(parents=True)
+            with sqlite3.connect(db_path) as db:
+                db.execute('CREATE TABLE session (id TEXT PRIMARY KEY, parent_id TEXT, directory TEXT)')
+                db.execute('INSERT INTO session VALUES (?,?,?)',('ses_ABC123',None,'/work'))
+            ledger=Ledger(root/'ledger.json');ledger.create(total_usd=1,e2b_limit_usd=0,modal_limit_usd=0,credit_usd_assumption=1)
+            result=inspect_worker(root);self.assertEqual(result['session_id'],'ses_ABC123');self.assertTrue(result['ready_for_manual_review'])
+            with sqlite3.connect(db_path) as db:db.execute('INSERT INTO session VALUES (?,?,?)',('ses_OTHER',None,'/work'))
+            self.assertIn('session identifier unavailable',inspect_worker(root)['recovery_blockers'])
     def test_session_is_found_after_error_and_hold_blocks_recovery(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);(root/'run.json').write_text('{"status":"hold_unconfirmed"}')

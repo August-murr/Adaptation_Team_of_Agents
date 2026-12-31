@@ -48,14 +48,14 @@ class GatewayTests(unittest.TestCase):
             self.call()
         self.assertTrue(self.ledger.view()['unmeasured_operations'])
         with self.assertRaises(urllib.error.HTTPError) as error:self.call()
-        self.assertEqual(error.exception.code,429)
+        self.assertEqual(error.exception.code,403)
 
     def test_upstream_http_error_is_held_without_retry(self):
         failure=urllib.error.HTTPError('https://example.invalid',502,'upstream failed',{},None)
         with patch('assistant_team.opencode_gateway.urllib.request.urlopen',side_effect=failure) as upstream:
             with self.assertRaises(urllib.error.HTTPError):self.call()
             with self.assertRaises(urllib.error.HTTPError) as blocked:self.call()
-        self.assertEqual(blocked.exception.code,429);upstream.assert_called_once()
+        self.assertEqual(blocked.exception.code,403);upstream.assert_called_once()
         receipt=next((Path(self.temp.name)/'receipts').glob('*.json'))
         deadline=time.monotonic()+2
         while time.monotonic()<deadline:

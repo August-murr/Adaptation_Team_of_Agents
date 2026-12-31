@@ -70,8 +70,29 @@ workspace and session before deciding what work to resume.
 Use `python -m assistant_team.recovery --worker-dir PATH` for a read-only
 inspection of the session, outstanding requests, and available snapshots.
 This is an advisory snapshot, not an exclusive lock or an automatic resume.
-Accounting refuses to run while the gateway owns the ledger; the operator must
-also verify that the worker itself has stopped.
+Accounting and resumption take exclusive workspace and gateway ownership locks;
+for workers created before workspace locking was added, the operator must also
+verify that the worker itself has stopped.
+After reviewing the private workspace, session and possible provider effects,
+the operator can explicitly send a new instruction to the saved session:
+
+```sh
+python -m assistant_team.opencode_worker --worker-dir PATH \
+  --tools-root /path/to/node_modules --reviewed \
+  --task 'Continue the reviewed task; inspect the existing draft first.'
+```
+
+Resume reuses the original ledger and cap, writes separate attempt logs and
+never automatically repeats the uncertain request. It refuses unresolved
+requests, active owners, missing snapshots or an unverifiable session. The
+`--reviewed` flag is an operator assertion, not an automated audit. Session
+continuation is not guaranteed to undo or deduplicate any prior provider or tool
+effects, and different team processes still lack a shared rate limiter.
+The optional local integration test uses real OpenCode with a simulated provider:
+
+```sh
+OPENCODE_TOOLS_ROOT=/path/to/node_modules python -m unittest discover -s tests
+```
 If a worker disconnects while a provider response is streaming, the gateway
 tries to finish reading the response and capture its usage before exiting.
 This is best effort: a provider-side reset or a killed gateway can still leave

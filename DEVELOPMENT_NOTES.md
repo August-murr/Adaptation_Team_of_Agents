@@ -17,6 +17,19 @@ conversation transcript, and estimated credit ledger. If a provider call has an
 uncertain outcome, its reservation stays in the ledger for reconciliation.
 Separate team processes do not currently share a rate limiter or total budget.
 
+The selected development harness is OpenCode, run in a private bubblewrap
+workspace through a local gateway. Its changes are saved as drafts for review.
+The earlier custom harness remains available; its E2B test tool is not yet
+integrated into OpenCode. OpenCode's filesystem view is restricted, but this
+prototype does not claim network isolation for that worker.
+
+Stopped OpenCode sessions can now be inspected and explicitly continued after
+the coordinator reviews them. They keep their original credit ledger. An
+uncertain request must be accounted for before continuation, and its real
+charge may still be unknown. A real OpenCode process passed a simulated reset
+and continuation test. A live Adaption review and its continuation each timed
+out, so this is not yet evidence that long unattended tasks are reliable.
+
 ## Model choice
 
 The current default is `deepseek-v4.1-flash-1017`, with up to 8,192 output

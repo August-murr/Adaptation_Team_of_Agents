@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 from assistant_team.atomic import atomic_json
 from assistant_team.ledger import Ledger
+from assistant_team.worker_lock import worker_lock
 
 
 def account_reservation(worker_dir,operation,*,owner_stopped=False):
@@ -17,14 +18,19 @@ def account_reservation(worker_dir,operation,*,owner_stopped=False):
     if not isinstance(operation,str) or not operation.startswith('opencode-') or not operation[9:].isalnum():raise ValueError('Invalid operation')
     root=Path(worker_dir);ledger=Ledger(root/'ledger.json')
     lock_path=ledger.path.with_suffix(ledger.path.suffix+'.gateway.lock')
-    with lock_path.open('a') as owner:
-        try:fcntl.flock(owner,fcntl.LOCK_EX|fcntl.LOCK_NB)
-        except BlockingIOError:raise RuntimeError('Gateway is still active') from None
-        return _account_locked(root,ledger,operation)
+    with worker_lock(root):
+        with lock_path.open('a') as owner:
+            try:fcntl.flock(owner,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            except BlockingIOError:raise RuntimeError('Gateway is still active') from None
+            return _account_locked(root,ledger,operation)
 
 
 def _account_locked(root,ledger,operation):
     op=ledger.operation(operation)
+    # The previous owner is gone and both ownership locks are held. A crash
+    # can leave the request reserved even though it may have reached Adaption.
+    if op['status']=='reserved' and op['provider']=='adaption':
+        ledger.unmeasured(operation);op=ledger.operation(operation)
     if op['status']!='unmeasured' or op['provider']!='adaption':raise ValueError('Operation is not an unmeasured Adaption request')
     path=root/'receipts'/(operation+'.json')
     # A crash may happen after the ledger reservation but before the receipt

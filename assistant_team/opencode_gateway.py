@@ -76,11 +76,13 @@ def make_server(ledger, receipt_dir, api_key, *, token=None, max_requests=12, re
             except (ValueError,KeyError,TypeError) as exc:self.send_error(400,str(exc)[:120]);return
             if request_gate is not None:request_gate()
             with lock:
-                if counter['hold'] or counter['n']>=max_requests:self.send_error(429);return
+                # A hold or exhausted cap needs coordinator action, not an
+                # OpenCode retry loop (which treats 429 as transient).
+                if counter['hold'] or counter['n']>=max_requests:self.send_error(403,'Gateway hold or request limit');return
                 op='opencode-'+uuid.uuid4().hex;rate=INFERENCE_RATES[model]
                 reserve=((size+4096)*rate[0]+output*rate[2])/1_000_000
                 try:ledger.reserve(op,'adaption',reserve)
-                except ValueError:self.send_error(429);return
+                except ValueError:self.send_error(403,'Gateway budget or accounting hold');return
                 counter['n']+=1
             receipt=root/(op+'.json');started=time.monotonic()
             state={'status':'pending','phase':'dispatching','response_started':False,'model':model,'reserved_credits':reserve};atomic_json(receipt,state)
