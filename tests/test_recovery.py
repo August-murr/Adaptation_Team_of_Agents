@@ -1,4 +1,5 @@
 import json
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
@@ -17,6 +18,12 @@ class RecoveryTests(unittest.TestCase):
             result=inspect_worker(root)
             self.assertEqual(result['session_id'],'ses_ABC123');self.assertFalse(result['ready_for_manual_review'])
             self.assertIn('provider requests need reconciliation',result['recovery_blockers'])
+            self.assertFalse(result['session_persisted'])
+            db_path=root/'work/.local/share/opencode/opencode.db';db_path.parent.mkdir(parents=True)
+            with sqlite3.connect(db_path) as db:
+                db.execute('CREATE TABLE session (id TEXT PRIMARY KEY)')
+                db.execute('INSERT INTO session VALUES (?)',('ses_ABC123',))
+            self.assertTrue(inspect_worker(root)['session_persisted'])
 
 
 if __name__=='__main__':unittest.main()

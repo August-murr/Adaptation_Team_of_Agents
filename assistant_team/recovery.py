@@ -3,6 +3,7 @@ import fcntl
 import argparse
 import json
 import re
+import sqlite3
 from pathlib import Path
 from assistant_team.ledger import Ledger
 
@@ -29,10 +30,18 @@ def inspect_worker(worker_dir):
     if active:reasons.append('gateway is still active')
     if view['unmeasured_operations'] or view['reserved_or_unmeasured']['adaption']>0:reasons.append('provider requests need reconciliation')
     if not session:reasons.append('session identifier unavailable')
+    database=root/'work/.local/share/opencode/opencode.db'
+    session_persisted=False
+    if session and not active and database.is_file():
+        try:
+            with sqlite3.connect(database.resolve().as_uri()+'?mode=ro',uri=True,timeout=1) as db:
+                session_persisted=db.execute('SELECT 1 FROM session WHERE id = ?', (session,)).fetchone() is not None
+        except sqlite3.Error:pass
+    if session and not session_persisted:reasons.append('session not verified in OpenCode database')
     if not (root/'original').is_dir():reasons.append('original snapshot unavailable')
     if not (root/'work').is_dir():reasons.append('worker workspace unavailable')
     return {'worker_status':state.get('status'),'gateway_active':active,'session_id':session,
-            'unmeasured_operations':view['unmeasured_operations'],'recovery_blockers':reasons,
+            'session_persisted':session_persisted,'unmeasured_operations':view['unmeasured_operations'],'recovery_blockers':reasons,
             'ready_for_manual_review':not reasons,'event_errors':event_errors}
 
 
