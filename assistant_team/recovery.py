@@ -53,7 +53,8 @@ def inspect_worker(worker_dir,*,_worker_owned=False):
                     # ambiguity requires an operator to investigate instead.
                     rows=db.execute("SELECT id FROM session WHERE parent_id IS NULL AND directory = '/work' LIMIT 2").fetchall()
                     if len(rows)==1 and re.fullmatch(r'ses_[A-Za-z0-9]+',rows[0][0]):session=rows[0][0]
-                if session:session_persisted=db.execute('SELECT 1 FROM session WHERE id = ?', (session,)).fetchone() is not None
+                if session:
+                    session_persisted=db.execute("SELECT 1 FROM session WHERE id = ? AND parent_id IS NULL AND directory = '/work'", (session,)).fetchone() is not None
         except sqlite3.Error:pass
     if not session:reasons.append('session identifier unavailable')
     if session and not session_persisted:reasons.append('session not verified in OpenCode database')

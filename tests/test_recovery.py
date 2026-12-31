@@ -8,6 +8,18 @@ from assistant_team.recovery import inspect_worker
 
 
 class RecoveryTests(unittest.TestCase):
+    def test_single_recorded_root_session_is_ready_and_other_directory_is_blocked(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);(root/'run.json').write_text('{"status":"timed_out"}');(root/'original').mkdir()
+            (root/'stdout.jsonl').write_text(json.dumps({'type':'step_start','sessionID':'ses_ABC123'})+'\n')
+            db_path=root/'work/.local/share/opencode/opencode.db';db_path.parent.mkdir(parents=True)
+            with sqlite3.connect(db_path) as db:
+                db.execute('CREATE TABLE session (id TEXT PRIMARY KEY, parent_id TEXT, directory TEXT)')
+                db.execute('INSERT INTO session VALUES (?,?,?)',('ses_ABC123',None,'/work'))
+            ledger=Ledger(root/'ledger.json');ledger.create(total_usd=1,e2b_limit_usd=0,modal_limit_usd=0,credit_usd_assumption=1)
+            result=inspect_worker(root);self.assertEqual(result['session_id'],'ses_ABC123');self.assertEqual(result['recovery_blockers'],[])
+            with sqlite3.connect(db_path) as db:db.execute("UPDATE session SET directory='/different'")
+            self.assertIn('session not verified in OpenCode database',inspect_worker(root)['recovery_blockers'])
     def test_conflicting_transcript_sessions_block_recovery(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d);(root/'run.json').write_text('{"status":"timed_out"}')
@@ -41,8 +53,8 @@ class RecoveryTests(unittest.TestCase):
             self.assertFalse(result['session_persisted'])
             db_path=root/'work/.local/share/opencode/opencode.db';db_path.parent.mkdir(parents=True)
             with sqlite3.connect(db_path) as db:
-                db.execute('CREATE TABLE session (id TEXT PRIMARY KEY)')
-                db.execute('INSERT INTO session VALUES (?)',('ses_ABC123',))
+                db.execute('CREATE TABLE session (id TEXT PRIMARY KEY, parent_id TEXT, directory TEXT)')
+                db.execute('INSERT INTO session VALUES (?,?,?)',('ses_ABC123',None,'/work'))
             self.assertTrue(inspect_worker(root)['session_persisted'])
 
 

@@ -29,8 +29,9 @@ uncertain request must be accounted for before continuation, and its real
 charge may still be unknown. A real OpenCode process passed a simulated reset
 and continuation test. A live Adaption review and its continuation each timed
 out. A smaller GLM Flash review did complete and identified a missing ambiguity
-check, which was then added. These checks do not establish that long unattended
-tasks are reliable.
+check, which was then added. A separate deliberately interrupted GLM Flash
+task resumed its saved session and completed against Adaption. These checks do
+not establish that long unattended tasks are reliable.
 
 ## Model choice
 

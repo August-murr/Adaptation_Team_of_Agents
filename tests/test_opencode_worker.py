@@ -18,7 +18,7 @@ class OpenCodeWorkerTests(unittest.TestCase):
             db_path=worker/'work/.local/share/opencode/opencode.db';db_path.parent.mkdir(parents=True)
             (worker/'work'/'a.py').write_text('x=2\n')
             with sqlite3.connect(db_path) as db:
-                db.execute('CREATE TABLE session (id TEXT PRIMARY KEY)');db.execute('INSERT INTO session VALUES (?)',('ses_ABC123',))
+                db.execute('CREATE TABLE session (id TEXT PRIMARY KEY, parent_id TEXT, directory TEXT)');db.execute('INSERT INTO session VALUES (?,?,?)',('ses_ABC123',None,'/work'))
             (worker/'run.json').write_text(json.dumps({'status':'timed_out','model':'deepseek-v4.1-flash-1017','authorized_files':['a.py'],'session_id':'ses_ABC123'}))
             ledger=Ledger(worker/'ledger.json');ledger.create(total_usd=.1,e2b_limit_usd=0,modal_limit_usd=0,credit_usd_assumption=1)
             ledger.reserve('opencode-old','adaption',.02);ledger.settle('opencode-old',.01)
