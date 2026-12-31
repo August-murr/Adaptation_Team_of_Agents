@@ -1,0 +1,87 @@
+"""Bounded localhost Adaption gateway for OpenCode Chat Completions.
+
+Each request is reserved and journaled before dispatch. An uncertain outcome or
+missing usage blocks later requests; the gateway never retries upstream. The
+caller must isolate OpenCode's filesystem and keep the gateway token private.
+"""
+import json
+import os
+import secrets
+import threading
+import urllib.error
+import urllib.request
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+from assistant_team.atomic import atomic_json
+from assistant_team.rates import INFERENCE_RATES, inference_credits
+
+UPSTREAM='https://api.prod.adaptionlabs.ai/api/v1/chat/completions'
+MAX_BODY=200_000
+MAX_OUTPUT=8192
+
+
+def make_server(ledger, receipt_dir, api_key, *, token=None, max_requests=12):
+    if not api_key or not 1<=max_requests<=100:raise ValueError('Invalid gateway configuration')
+    token=token or secrets.token_urlsafe(32);root=Path(receipt_dir);root.mkdir(parents=True,exist_ok=True,mode=0o700)
+    lock=threading.Lock();counter={'n':0,'hold':False}
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self,*args):pass
+        def do_POST(self):
+            if self.path!='/api/v1/chat/completions' or self.headers.get('Authorization')!='Bearer '+token:
+                self.send_error(403);return
+            try:
+                size=int(self.headers.get('Content-Length','0'))
+                if not 1<=size<=MAX_BODY:raise ValueError('Invalid request size')
+                body=self.rfile.read(size);data=json.loads(body);model=data['model']
+                if model not in INFERENCE_RATES:raise ValueError('Unpriced model')
+                if 'max_completion_tokens' in data and 'max_tokens' in data:raise ValueError('Conflicting output limits')
+                output=data.get('max_completion_tokens',data.get('max_tokens',MAX_OUTPUT))
+                if type(output) is not int or not 1<=output<=MAX_OUTPUT:raise ValueError('Invalid output limit')
+                if 'max_completion_tokens' not in data and 'max_tokens' not in data:data['max_completion_tokens']=output
+                body=json.dumps(data,separators=(',',':')).encode();size=len(body)
+                if size>MAX_BODY:raise ValueError('Invalid request size')
+            except (ValueError,KeyError,TypeError):self.send_error(400);return
+            with lock:
+                if counter['hold'] or counter['n']>=max_requests:self.send_error(429);return
+                op='opencode-'+uuid.uuid4().hex;rate=INFERENCE_RATES[model]
+                reserve=((size+4096)*rate[0]+output*rate[2])/1_000_000
+                try:ledger.reserve(op,'adaption',reserve)
+                except ValueError:self.send_error(429);return
+                counter['n']+=1
+            receipt=root/(op+'.json');state={'status':'pending','model':model,'reserved_credits':reserve};atomic_json(receipt,state)
+            usage=None;sent=False
+            try:
+                req=urllib.request.Request(UPSTREAM,data=body,headers={'Content-Type':'application/json','Authorization':'Bearer '+api_key})
+                with urllib.request.urlopen(req,timeout=90) as response:
+                    self.send_response(response.status);self.send_header('Content-Type',response.headers.get('Content-Type','application/json'));self.end_headers();sent=True
+                    chunks=[];total=0
+                    while True:
+                        chunk=response.readline()
+                        if not chunk:break
+                        total+=len(chunk)
+                        if total>4_000_000:raise ValueError('Response exceeds limit')
+                        chunks.append(chunk);self.wfile.write(chunk);self.wfile.flush()
+                    raw=b''.join(chunks)
+                    if data.get('stream'):
+                        for line in raw.splitlines():
+                            if line.startswith(b'data: '):
+                                try:
+                                    event=json.loads(line[6:]);usage=event.get('usage') or usage
+                                except (ValueError,TypeError):pass
+                    else:usage=json.loads(raw).get('usage')
+                if not isinstance(usage,dict):raise ValueError('Provider usage missing')
+                details=usage.get('prompt_tokens_details') or {}
+                normalized={'input_tokens':usage.get('prompt_tokens'),'output_tokens':usage.get('completion_tokens'),'cached_input_tokens':details.get('cached_tokens') or 0}
+                cost=inference_credits(model,normalized,usage.get('cost'))
+                ledger.settle(op,cost['credits'],method='measured_or_provider' if cost['method']=='provider_receipt' else 'documented_estimate')
+                state.update(status='completed',usage=normalized,cost=cost)
+            except Exception as exc:
+                ledger.unmeasured(op);state.update(status='unconfirmed',error_type=type(exc).__name__)
+                with lock:counter['hold']=True
+                if not sent:
+                    try:self.send_error(502)
+                    except OSError:pass
+            finally:atomic_json(receipt,state)
+    return ThreadingHTTPServer(('127.0.0.1',0),Handler),token

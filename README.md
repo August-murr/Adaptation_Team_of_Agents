@@ -41,3 +41,11 @@ has internet disabled, and has bounded lifetime and estimated cost. Missing
 dependencies may make a sandbox test inconclusive. Never include secrets or
 private benchmark cases in supplied snapshots.
 Cloud session persistence and watchdog cancellation are not guaranteed.
+
+`assistant_team.opencode_gateway` is a prototype localhost gateway for OpenCode
+Chat Completions. It reserves estimated Adaption credits before each request,
+uses a separate local token so a sandboxed worker need not receive the real
+provider key, and holds the ledger on an uncertain response or missing usage.
+It does not retry requests. It has unit tests but has not been integrated into
+the team runner or tested end to end with OpenCode; it is not ready for an
+unattended run. It does not itself isolate the worker's filesystem or shell.
